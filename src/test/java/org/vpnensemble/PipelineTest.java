@@ -115,6 +115,52 @@ public class PipelineTest {
         }
     }
 
+    @Test public void groupSizesUseTheSameFlowsAndSplits() throws Exception {
+        File m = Synthetic.write(tmp.newFolder("sizes"), 2, 10);
+        List<Set<String>> tests = new ArrayList<>();
+        for (int n : new int[] {3, 20}) {
+            File out = tmp.newFolder("n" + n);
+            ExtractFeatures.main(new String[] {m.getPath(), out.getPath(), "600", "" + n, "20"});
+            List<Flow> f = GroupTable.load(new File(out, "groups.csv"), 0);
+            Set<String> ids = new HashSet<>();
+            for (Flow x : Splitter.holdOut(f, 0.2, Splitter.Unit.FLOW, 3).get(1)) {
+                assertEquals(1, x.groups.size());
+                ids.add(x.id);
+            }
+            tests.add(ids);
+        }
+        assertFalse(tests.get(0).isEmpty());
+        assertEquals(tests.get(0), tests.get(1));
+    }
+
+    @Test public void treatedTrafficExcludesTheFirstTenPackets() throws Exception {
+        File out = tmp.newFolder("treated");
+        ExtractFeatures.main(new String[] {Synthetic.write(tmp.newFolder("t"), 1, 5).getPath(), out.getPath()});
+        for (String l : java.nio.file.Files.readAllLines(new File(out, "flows.csv").toPath())) {
+            String[] c = l.split(",");
+            if (c[0].equals("capture")) continue;
+            assertEquals(Integer.parseInt(c[5]) - 10, Integer.parseInt(c[8]));
+            assertTrue(Integer.parseInt(c[10]) <= Integer.parseInt(c[8]));
+        }
+    }
+
+    @Test public void blankingRemovesOneFamily() {
+        int n = 0;
+        for (String f : GroupFeatures.NAMES)
+            for (String k : new String[] {"timing", "length", "flags", "direction"})
+                if (belongs(f, k)) n++;
+        assertEquals(GroupFeatures.NAMES.length, n);
+    }
+
+    private static boolean belongs(String feature, String family) {
+        double[] g = new double[GroupFeatures.NAMES.length];
+        Arrays.fill(g, 1);
+        Flow f = GroupTable.separateGroups(flows.subList(0, 1)).get(0);
+        f.groups.set(0, g);
+        GroupTable.blank(Arrays.asList(f), family);
+        return g[Arrays.asList(GroupFeatures.NAMES).indexOf(feature)] == 0;
+    }
+
     @Test public void separatedGroupsKeepEveryVector() {
         int n = 0;
         for (Flow f : flows) n += f.groups.size();

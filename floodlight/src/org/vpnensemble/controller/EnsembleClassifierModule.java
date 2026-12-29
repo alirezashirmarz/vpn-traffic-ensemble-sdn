@@ -127,6 +127,8 @@ public class EnsembleClassifierModule implements IFloodlightModule, IOFMessageLi
         String[] p = ports.trim().split("\\s*,\\s*");
         if (p.length != 14) throw new IllegalArgumentException("classPorts needs 14 ports, in the "
                 + "order " + Arrays.toString(Labels.JOINT));
+        if (model.packets != GroupFeatures.GROUP_SIZE)
+            throw new IllegalArgumentException("model was trained on " + model.packets + " packets");
         this.model = model;
         this.defaultPort = OFPort.of(defaultPort);
         this.classPorts = new OFPort[14];

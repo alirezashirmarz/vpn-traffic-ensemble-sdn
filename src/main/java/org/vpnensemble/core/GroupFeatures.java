@@ -40,12 +40,12 @@ public final class GroupFeatures {
     }
 
     /**
-     * @param group     exactly {@link #GROUP_SIZE} packets in arrival order
+     * @param group     at least two packets in arrival order; the controller uses {@link #GROUP_SIZE}
      * @param initiator first packet of the whole flow; it defines the forward direction
      */
     public static double[] compute(List<PacketRecord> group, PacketRecord initiator) {
         int n = group.size();
-        if (n != GROUP_SIZE) throw new IllegalArgumentException("group of " + n);
+        if (n < 2) throw new IllegalArgumentException("group of " + n);
         Stat len = new Stat(), iat = new Stat(), payload = new Stat();
         Stat[] dLen = {new Stat(), new Stat()}, dIat = {new Stat(), new Stat()};
         int[] payloadPackets = new int[2], flags = new int[5];

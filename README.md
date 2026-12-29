@@ -34,10 +34,19 @@ GitHub Actions runs the same commands on every push.
 ```bash
 scripts/run_all.sh /data/ISCXVPN2016 quick          # check first: one seed, small sample of groups
 scripts/run_all.sh /data/ISCXVPN2016 full           # five seeds, ten folds; can be restarted
-sudo scripts/run_testbed.sh run-full ../floodlight  # online accuracy and delay
+scripts/run_extra.sh run-full                       # baselines, packet counts, ablations
+sudo scripts/run_testbed.sh run-full ../floodlight  # online accuracy, delay and load
 ```
 
 Needs Python 3, a JDK, pip and curl; the testbed also needs Mininet, Open vSwitch and tcpreplay.
+A second dataset can be used for a cross-dataset test. File names of [VNAT](https://www.ll.mit.edu/r-d/datasets/vpnnonvpn-network-application-traffic-dataset-vnat)
+are recognised:
+
+```bash
+WORK=run-vnat-full scripts/run_all.sh /data/VNAT full
+scripts/run_extra.sh run-full run-vnat-full
+```
+
 `run-full/tables.md` holds the result tables. Look at `run-quick/logs/manifest.txt` for captures
 without a clear label.
 
@@ -47,7 +56,7 @@ without a clear label.
   one side, which is stricter: flows of one capture share a host, a session and a network path.
 * `--split group` lets groups of one flow fall on both sides. It exists only to measure how much
   this common mistake inflates scores.
-* PCA, scaling and class weights are fitted inside the classifier, on its own training data only,
+* Scaling, class weights and, where used, PCA are fitted inside the classifier, on its own training data only,
   in every cross-validation fold.
 * Scenario A is scored on the final joint label after following the *predicted* branch.
 * `selected` marks the best model by cross-validation. Test scores do not influence it.
@@ -103,6 +112,7 @@ rule was active.
 |---|---|---|
 | Features | CICFlowMeter output, list not recorded | 43 documented features, same code offline and online |
 | Preprocessing in cross-validation | fitted once on all training data | fitted in each fold |
+| Feature transform | PCA to 23 components, then min-max scaling | min-max scaling only; `--components 23` restores PCA |
 | Scenario A score | product of stage scores | final joint label |
 | Ground truth in replay | label written into the port number | 5-tuple lookup; captures keep their ports |
 | Scenario A testbed | two switches with intermediate hosts | both stages in one controller decision |
@@ -110,6 +120,11 @@ rule was active.
 | Vote | not recorded | average of probabilities; `--vote majority` available |
 | Logistic regression | not recorded | at most 200 iterations; the Weka default may not stop |
 | Groups per flow | not recorded | at most 50, evenly spaced; `--max-groups 0` uses all |
+
+Why PCA is not the default: scaling the components to a common range after PCA enlarges those that
+carry almost no variance, and rotating the features makes axis-aligned tree splits less effective.
+Both effects were large on synthetic data. The choice was made before any run on real traffic, and
+the PCA variant is reported as an ablation.
 
 ## Known limits
 

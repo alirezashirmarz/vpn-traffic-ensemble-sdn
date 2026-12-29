@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Build manifest.csv for ISCXVPN2016 captures from their file names.
+"""Build manifest.csv for ISCXVPN2016 or VNAT captures from their file names.
 
 usage: make_manifest.py PCAP_DIR manifest.csv
 
 A file is VPN if its name starts with "vpn_". Files whose application cannot be read from the name
-are listed and left out, never guessed. Review the result before using it.
+are listed and left out, never guessed. So are the SSH and RDP captures of VNAT, a class that
+ISCXVPN2016 does not have. Review the result before using it.
 """
 import csv
 import os
@@ -16,8 +17,8 @@ RULES = [  # first match wins
     ("email", r"email"),
     ("chat", r"chat"),
     ("p2p", r"torrent"),
-    ("filetransfer", r"ftps|sftp|scp|skype_?files?"),
-    ("voip", r"audio|voipbuster"),
+    ("filetransfer", r"ftps|sftp|scp|rsync|skype_?files?"),
+    ("voip", r"audio|voip"),
     ("streaming", r"netflix|spotify|vimeo|youtube"),
 ]
 

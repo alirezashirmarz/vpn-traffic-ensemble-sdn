@@ -26,12 +26,14 @@ import weka.core.Instances;
  * Scenario B: one direct 14-class model. Not thread-safe.
  */
 public final class TrafficModel implements Serializable {
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
     public enum Scenario { A, B }
 
     public final Scenario scenario;
     public final String algorithm;
+    /** Packets per decision that the training features were computed from. */
+    public int packets = GroupFeatures.GROUP_SIZE;
     private final String[] featureNames = GroupFeatures.NAMES;
     /** A: {status, non-VPN applications, VPN applications}; B: {joint}. */
     private final Classifier[] models;

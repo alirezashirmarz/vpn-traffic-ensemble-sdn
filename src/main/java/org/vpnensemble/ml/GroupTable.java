@@ -66,6 +66,36 @@ public final class GroupTable {
         return new ArrayList<>(flows.values());
     }
 
+    /** Feature families that can be blanked for an ablation. */
+    static boolean belongs(String feature, String family) {
+        boolean time = feature.contains("iat") || feature.equals("duration") || feature.endsWith("per_second");
+        boolean flag = feature.matches("(fin|syn|rst|psh|ack)_count");
+        boolean length = !time && (feature.contains("len_") || feature.contains("byte")
+                || feature.matches("payload_(mean|std)"));
+        switch (family) {
+            case "timing": return time;
+            case "length": return length;
+            case "flags": return flag;
+            case "direction": return !time && !flag && !length;
+            default: throw new IllegalArgumentException("unknown feature family " + family);
+        }
+    }
+
+    public static void blank(List<Flow> flows, String family) {
+        for (int i = 0; i < GroupFeatures.NAMES.length; i++)
+            if (belongs(GroupFeatures.NAMES[i], family))
+                for (Flow f : flows) for (double[] g : f.groups) g[i] = 0;
+    }
+
+    /** Keeps the flows whose joint class occurs in the other list too. */
+    public static List<Flow> sharedClasses(List<Flow> flows, List<Flow> other) {
+        java.util.Set<Integer> classes = new java.util.HashSet<>();
+        for (Flow f : other) classes.add(f.joint());
+        List<Flow> r = new ArrayList<>();
+        for (Flow f : flows) if (classes.contains(f.joint())) r.add(f);
+        return r;
+    }
+
     /**
      * Makes every group a flow of its own, so that a split can put groups of one real flow on both
      * sides. This is a flawed protocol, provided only to measure how much it inflates scores.

@@ -29,7 +29,7 @@ public final class ModelFactory {
     private final boolean majority;
 
     /**
-     * @param components number of principal components
+     * @param components number of principal components; 0 keeps the original features
      * @param majority   true: majority vote; false: average of class probabilities
      */
     public ModelFactory(int components, boolean majority) {
@@ -44,9 +44,10 @@ public final class ModelFactory {
     public Classifier create(String name, boolean balanced, int seed) throws Exception {
         PrincipalComponents pca = new PrincipalComponents();
         pca.setVarianceCovered(1.0);
-        pca.setMaximumAttributes(components);
+        pca.setMaximumAttributes(Math.max(1, components));
         MultiFilter prepare = new MultiFilter();
-        prepare.setFilters(new Filter[] {pca, new Normalize()});
+        prepare.setFilters(components == 0 ? new Filter[] {new Normalize()}
+                : new Filter[] {pca, new Normalize()});
 
         Classifier model = learner(name, seed);
         if (balanced) {

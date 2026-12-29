@@ -15,7 +15,11 @@ import org.vpnensemble.ml.TrafficModel.Scenario;
  *
  * <pre>Experiment --groups out/groups.csv --out results [--seeds 1,2,3,4,5] [--folds 10]
  *   [--test-share 0.2] [--split flow|capture|group] [--models RF,DT,RF+SVM+DT] [--scenarios A,B]
- *   [--components 23] [--vote average|majority] [--max-groups 50] [--save-model NAME:SCENARIO,...]</pre>
+ *   [--components 0] [--vote average|majority] [--max-groups 50] [--save-model NAME:SCENARIO,...]
+ *   [--packets 10] [--without timing|length|flags|direction] [--test-groups other.csv]</pre>
+ *
+ * {@code --test-groups} trains on all flows of the first file and tests on all flows of the second,
+ * using only the classes that both contain.
  *
  * For every seed: hold out test units, cross-validate on the rest, then refit on the rest and
  * score the held-out part once. {@code selected} marks the best cross-validated model; the test
@@ -32,10 +36,13 @@ public final class Experiment {
         o.put("split", "flow");
         o.put("models", String.join(",", ModelFactory.ALL));
         o.put("scenarios", "A,B");
-        o.put("components", "23");
+        o.put("components", "0");
         o.put("vote", "average");
         o.put("max-groups", "50");
         o.put("save-model", "");
+        o.put("packets", "10");
+        o.put("without", "");
+        o.put("test-groups", "");
         for (int i = 0; i < args.length; i += 2) {
             String k = args[i].replaceFirst("^--", "");
             if (i + 1 == args.length || !(o.containsKey(k) || k.equals("groups") || k.equals("out")))
@@ -55,6 +62,17 @@ public final class Experiment {
                 o.get("vote").equals("majority"));
         List<Flow> flows = GroupTable.load(new File(o.get("groups")),
                 Integer.parseInt(o.get("max-groups")));
+        List<Flow> other = null;
+        if (!o.get("test-groups").isEmpty()) {
+            other = GroupTable.load(new File(o.get("test-groups")), Integer.parseInt(o.get("max-groups")));
+            List<Flow> all = other;
+            other = GroupTable.sharedClasses(other, flows);
+            flows = GroupTable.sharedClasses(flows, all);
+        }
+        if (!o.get("without").isEmpty()) {
+            GroupTable.blank(flows, o.get("without"));
+            if (other != null) GroupTable.blank(other, o.get("without"));
+        }
         if (leaky) flows = GroupTable.separateGroups(flows);
         File out = new File(o.get("out"));
         out.mkdirs();
@@ -73,8 +91,13 @@ public final class Experiment {
             pc.println("seed,scenario,model,class,test_flows,precision,recall,f1");
             for (String seedText : o.get("seeds").split(",")) {
                 int seed = Integer.parseInt(seedText);
-                List<List<Flow>> split = Splitter.holdOut(flows,
-                        Double.parseDouble(o.get("test-share")), unit, seed);
+                List<List<Flow>> split = other != null ? java.util.Arrays.asList(flows, other)
+                        : Splitter.holdOut(flows, Double.parseDouble(o.get("test-share")), unit, seed);
+                try (PrintWriter w = new PrintWriter(new File(out, "split-seed" + seed + ".csv"), "UTF-8")) {
+                    w.println("flow_id,set");
+                    for (Flow f : split.get(0)) w.println(f.id + ",train");
+                    for (Flow f : split.get(1)) w.println(f.id + ",test");
+                }
                 java.util.Set<String> held = new java.util.TreeSet<>();
                 for (Flow f : split.get(1)) held.add(f.capture);
                 if (unit == Splitter.Unit.CAPTURE)
@@ -113,6 +136,7 @@ public final class Experiment {
         for (int i = 0; i < names.length; i++) {
             long t = System.nanoTime();
             TrafficModel model = TrafficModel.train(sc, names[i], factory, train, seed);
+            model.packets = Integer.parseInt(o.get("packets"));
             double seconds = (System.nanoTime() - t) / 1e9;
             Metrics tr = Metrics.evaluate(model, train), te = Metrics.evaluate(model, test);
             r.printf(Locale.ROOT, "%d,%s,%s,%s,%s,%s,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,%.3f,%.2f%n",

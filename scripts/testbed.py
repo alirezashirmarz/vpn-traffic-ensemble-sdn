@@ -8,6 +8,7 @@ org.vpnensemble.core.Labels.JOINT. Start Floodlight first.
 """
 import argparse
 import tempfile
+import time
 
 from mininet.net import Mininet
 from mininet.node import OVSSwitch, RemoteController
@@ -21,6 +22,7 @@ def main():
     ap.add_argument("--controller", default="127.0.0.1")
     ap.add_argument("--userspace", action="store_true",
                     help="OVS userspace datapath, for hosts without the kernel module (slower)")
+    ap.add_argument("--settle", type=float, default=1, help="seconds to wait after the last packet")
     ap.add_argument("captures", nargs="+")
     a = ap.parse_args()
     net = Mininet(controller=None, switch=OVSSwitch)
@@ -47,7 +49,8 @@ def main():
                               "--enet-dmac=02:00:00:00:00:02", "--fixcsum",
                               f"--infile='{capture}'", f"--outfile={pcap}"))
                 print(src.cmd("tcpreplay", f"--multiplier={a.speed}",
-                              f"--intf1={src.defaultIntf().name}", pcap))
+                              f"--intf1={src.defaultIntf().name}", pcap), flush=True)
+            time.sleep(a.settle)
     finally:
         net.stop()
 

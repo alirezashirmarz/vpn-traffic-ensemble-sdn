@@ -2,7 +2,6 @@ package org.vpnensemble.ml;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -16,12 +15,12 @@ public final class Splitter {
 
     private Splitter() { }
 
-    /** Units of each joint class, shuffled. */
+    /** Units of each joint class, shuffled. Independent of the order of the input. */
     private static Map<Integer, List<List<Flow>>> units(List<Flow> flows, Unit unit, long seed) {
         Map<Integer, Map<String, List<Flow>>> byClass = new TreeMap<>();
         for (Flow f : flows) {
             String name = unit == Unit.FLOW ? f.id : f.capture;
-            byClass.computeIfAbsent(f.joint(), k -> new LinkedHashMap<>())
+            byClass.computeIfAbsent(f.joint(), k -> new TreeMap<>())
                    .computeIfAbsent(name, k -> new ArrayList<>()).add(f);
         }
         Random random = new Random(seed);
