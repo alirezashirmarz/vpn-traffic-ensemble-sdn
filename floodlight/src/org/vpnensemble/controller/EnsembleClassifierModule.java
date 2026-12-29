@@ -2,6 +2,7 @@ package org.vpnensemble.controller;
 
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
+import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
@@ -28,11 +29,13 @@ import net.floodlightcontroller.core.module.FloodlightModuleException;
 import net.floodlightcontroller.core.module.IFloodlightModule;
 import net.floodlightcontroller.core.module.IFloodlightService;
 import org.projectfloodlight.openflow.protocol.OFBarrierReply;
+import org.projectfloodlight.openflow.protocol.OFFactories;
 import org.projectfloodlight.openflow.protocol.OFFactory;
 import org.projectfloodlight.openflow.protocol.OFMessage;
 import org.projectfloodlight.openflow.protocol.OFPacketIn;
 import org.projectfloodlight.openflow.protocol.OFPacketOut;
 import org.projectfloodlight.openflow.protocol.OFType;
+import org.projectfloodlight.openflow.protocol.OFVersion;
 import org.projectfloodlight.openflow.protocol.action.OFAction;
 import org.projectfloodlight.openflow.protocol.match.Match;
 import org.projectfloodlight.openflow.protocol.match.MatchField;
@@ -132,7 +135,13 @@ public class EnsembleClassifierModule implements IFloodlightModule, IOFMessageLi
         this.decisions = decisions;
         decisions.println(LOG_HEADER);
         decisions.flush();
-        for (int i = 0; i < 200; i++) model.classify(new double[GroupFeatures.NAMES.length]);
+        // Load classes and compile hot paths now, so the first flows are not slower than the rest.
+        OFFactory of13 = OFFactories.getFactory(OFVersion.OF_13);
+        for (int i = 0; i < 200; i++) {
+            model.classify(new double[GroupFeatures.NAMES.length]);
+            flowAdd(of13, 1, 1, 2, 2, i % 2 == 0 ? 6 : 17, this.defaultPort).writeTo(
+                    Unpooled.buffer());
+        }
         classifier = Executors.newSingleThreadExecutor(daemon("traffic-classifier"));
         janitor = Executors.newSingleThreadScheduledExecutor(daemon("flow-state-janitor"));
         // Outlives the rule's idle timeout, so an expired rule is reinstalled, not re-decided.
@@ -278,7 +287,11 @@ public class EnsembleClassifierModule implements IFloodlightModule, IOFMessageLi
     }
 
     private void rule(IOFSwitch sw, int src, int sport, int dst, int dport, int proto, OFPort out) {
-        OFFactory f = sw.getOFFactory();
+        sw.write(flowAdd(sw.getOFFactory(), src, sport, dst, dport, proto, out));
+    }
+
+    private OFMessage flowAdd(OFFactory f, int src, int sport, int dst, int dport, int proto,
+                              OFPort out) {
         boolean tcp = proto == 6;
         Match match = f.buildMatch()
                 .setExact(MatchField.ETH_TYPE, EthType.IPv4)
@@ -288,8 +301,8 @@ public class EnsembleClassifierModule implements IFloodlightModule, IOFMessageLi
                 .setExact(tcp ? MatchField.TCP_SRC : MatchField.UDP_SRC, TransportPort.of(sport))
                 .setExact(tcp ? MatchField.TCP_DST : MatchField.UDP_DST, TransportPort.of(dport))
                 .build();
-        sw.write(f.buildFlowAdd().setMatch(match).setPriority(PRIORITY).setIdleTimeout(idleTimeout)
-                .setBufferId(OFBufferId.NO_BUFFER).setActions(output(f, out)).build());
+        return f.buildFlowAdd().setMatch(match).setPriority(PRIORITY).setIdleTimeout(idleTimeout)
+                .setBufferId(OFBufferId.NO_BUFFER).setActions(output(f, out)).build();
     }
 
     private static List<OFAction> output(OFFactory f, OFPort port) {

@@ -21,11 +21,12 @@ import java.util.Set;
  * Writes a small, payload-free copy of labelled captures.
  *
  * <pre>SampleCaptures manifest.csv outDir flowsPerCapture [maxPacketsPerFlow=0] [seed=1]
- *   [idleTimeoutSeconds=600]</pre>
+ *   [idleTimeoutSeconds=600] [seconds=0]</pre>
  *
  * Picks flows at random among those with at least ten packets (0 = keep all of them), and keeps
  * only their IPv4 and transport headers and capture times. Lengths are read from headers, so
  * {@link ExtractFeatures} gives the same values for a kept packet as on the original file.
+ * With {@code seconds} above zero, only that much time from the start of each capture is read.
  */
 public final class SampleCaptures {
     private SampleCaptures() { }
@@ -54,12 +55,13 @@ public final class SampleCaptures {
 
     public static void main(String[] a) throws Exception {
         if (a.length < 3) throw new IllegalArgumentException(
-                "usage: manifest.csv outDir flowsPerCapture [maxPacketsPerFlow] [seed] [idle]");
+                "usage: manifest.csv outDir flowsPerCapture [maxPacketsPerFlow] [seed] [idle] [seconds]");
         File manifest = new File(a[0]).getAbsoluteFile(), out = new File(a[1]);
         int flows = Integer.parseInt(a[2]);
         int maxPackets = a.length > 3 ? Integer.parseInt(a[3]) : 0;
         long seed = a.length > 4 ? Long.parseLong(a[4]) : 1;
         double idle = a.length > 5 ? Double.parseDouble(a[5]) : 600;
+        double seconds = a.length > 6 ? Double.parseDouble(a[6]) : 0;
         out.mkdirs();
         Set<String> names = new HashSet<>();
         try (BufferedReader r = new BufferedReader(new FileReader(manifest));
@@ -77,18 +79,21 @@ public final class SampleCaptures {
                 File target = new File(out, name);
                 if (target.getCanonicalFile().equals(in.getCanonicalFile()))
                     throw new IllegalArgumentException("outDir would overwrite " + in);
-                if (sample(in, target, flows, maxPackets, seed ^ name.hashCode(), idle))
+                if (sample(in, target, flows, maxPackets, seed ^ name.hashCode(), idle, seconds))
                     m.println(name + "," + c[1] + "," + c[2]);
             }
         }
     }
 
     private static boolean sample(File in, File out, int flows, int maxPackets, long seed,
-                                  double idle) throws Exception {
+                                  double idle, double seconds) throws Exception {
         List<Integer> sizes = new ArrayList<>();
         try (PcapReader r = new PcapReader(in)) {
             Tracker t = new Tracker(idle);
+            double start = Double.NaN;
             for (PacketRecord p; (p = r.next()) != null; ) {
+                if (Double.isNaN(start)) start = p.time;
+                if (seconds > 0 && p.time - start > seconds) break;
                 int id = t.flowOf(p);
                 if (id == sizes.size()) sizes.add(0);
                 sizes.set(id, sizes.get(id) + 1);
@@ -116,7 +121,10 @@ public final class SampleCaptures {
             o.writeInt(1);
             Tracker t = new Tracker(idle);
             int[] kept = new int[sizes.size()];
+            double start = Double.NaN;
             for (PacketRecord p; (p = r.next()) != null; ) {
+                if (Double.isNaN(start)) start = p.time;
+                if (seconds > 0 && p.time - start > seconds) break;
                 int id = t.flowOf(p);
                 if (!chosen.contains(id) || (maxPackets > 0 && kept[id] >= maxPackets)) continue;
                 kept[id]++;

@@ -29,23 +29,24 @@ LIB=lib FLOODLIGHT=../floodlight JUNIT=junit/junit.jar:junit/hamcrest-core.jar .
 
 GitHub Actions runs the same commands on every push.
 
-## Offline experiment
+## Run everything
 
 ```bash
-python3 scripts/make_manifest.py /data/ISCXVPN2016 manifest.csv   # then review manifest.csv
-CP="build/vpn-ensemble.jar:$(printf '%s:' lib/*.jar)"
-java -Xmx12g -cp "$CP" org.vpnensemble.core.ExtractFeatures manifest.csv features
-java -Xmx12g -cp "$CP" org.vpnensemble.ml.Experiment --groups features/groups.csv \
-     --out results --split flow --save-model RF+SVM+DT:B
-java -Xmx12g -cp "$CP" org.vpnensemble.ml.Experiment --groups features/groups.csv \
-     --out results-capture --split capture
+scripts/run_all.sh /data/ISCXVPN2016 quick          # check first: one seed, small sample of groups
+scripts/run_all.sh /data/ISCXVPN2016 full           # five seeds, ten folds; can be restarted
+sudo scripts/run_testbed.sh run-full ../floodlight  # online accuracy and delay
 ```
 
-Start with `--seeds 1 --folds 3 --max-groups 5` to see how long a full run will take.
-`results.csv` has one row per seed, scenario and model; `per_class.csv` has per-class scores.
+Needs Python 3, a JDK, pip and curl; the testbed also needs Mininet, Open vSwitch and tcpreplay.
+`run-full/tables.md` holds the result tables. Look at `run-quick/logs/manifest.txt` for captures
+without a clear label.
+
+`run_all.sh` compares three ways to split the data. Two are sound; `group` is deliberately flawed.
 
 * `--split flow` keeps each flow on one side of the split. `--split capture` keeps whole files on
   one side, which is stricter: flows of one capture share a host, a session and a network path.
+* `--split group` lets groups of one flow fall on both sides. It exists only to measure how much
+  this common mistake inflates scores.
 * PCA, scaling and class weights are fitted inside the classifier, on its own training data only,
   in every cross-validation fold.
 * Scenario A is scored on the final joint label after following the *predicted* branch.

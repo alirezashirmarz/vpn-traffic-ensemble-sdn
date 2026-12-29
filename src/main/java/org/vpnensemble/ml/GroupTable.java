@@ -65,4 +65,19 @@ public final class GroupTable {
         }
         return new ArrayList<>(flows.values());
     }
+
+    /**
+     * Makes every group a flow of its own, so that a split can put groups of one real flow on both
+     * sides. This is a flawed protocol, provided only to measure how much it inflates scores.
+     */
+    public static List<Flow> separateGroups(List<Flow> flows) {
+        List<Flow> r = new ArrayList<>();
+        for (Flow f : flows)
+            for (int i = 0; i < f.groups.size(); i++) {
+                Flow g = new Flow(f.id + "/" + i, f.capture, f.vpn, f.app);
+                g.groups.add(f.groups.get(i));
+                r.add(g);
+            }
+        return r;
+    }
 }

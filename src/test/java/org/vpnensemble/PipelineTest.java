@@ -115,6 +115,14 @@ public class PipelineTest {
         }
     }
 
+    @Test public void separatedGroupsKeepEveryVector() {
+        int n = 0;
+        for (Flow f : flows) n += f.groups.size();
+        List<Flow> g = GroupTable.separateGroups(flows);
+        assertEquals(n, g.size());
+        for (Flow f : g) assertEquals(1, f.groups.size());
+    }
+
     @Test public void classifyingDoesNotChangeTheModel() throws Exception {
         List<List<Flow>> s = Splitter.holdOut(flows, 0.2, Splitter.Unit.FLOW, 1);
         ModelFactory mf = new ModelFactory(23, false);

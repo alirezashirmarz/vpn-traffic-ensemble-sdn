@@ -14,8 +14,8 @@ import org.vpnensemble.ml.TrafficModel.Scenario;
  * Offline evaluation.
  *
  * <pre>Experiment --groups out/groups.csv --out results [--seeds 1,2,3,4,5] [--folds 10]
- *   [--test-share 0.2] [--split flow|capture] [--models RF,DT,RF+SVM+DT] [--scenarios A,B]
- *   [--components 23] [--vote average|majority] [--max-groups 50] [--save-model NAME:SCENARIO]</pre>
+ *   [--test-share 0.2] [--split flow|capture|group] [--models RF,DT,RF+SVM+DT] [--scenarios A,B]
+ *   [--components 23] [--vote average|majority] [--max-groups 50] [--save-model NAME:SCENARIO,...]</pre>
  *
  * For every seed: hold out test units, cross-validate on the rest, then refit on the rest and
  * score the held-out part once. {@code selected} marks the best cross-validated model; the test
@@ -47,12 +47,15 @@ public final class Experiment {
         if (!o.get("vote").matches("average|majority"))
             throw new IllegalArgumentException("--vote must be average or majority");
 
-        Splitter.Unit unit = Splitter.Unit.valueOf(o.get("split").toUpperCase(Locale.ROOT));
+        boolean leaky = o.get("split").equals("group");
+        Splitter.Unit unit = leaky ? Splitter.Unit.FLOW
+                : Splitter.Unit.valueOf(o.get("split").toUpperCase(Locale.ROOT));
         int folds = Integer.parseInt(o.get("folds"));
         ModelFactory factory = new ModelFactory(Integer.parseInt(o.get("components")),
                 o.get("vote").equals("majority"));
         List<Flow> flows = GroupTable.load(new File(o.get("groups")),
                 Integer.parseInt(o.get("max-groups")));
+        if (leaky) flows = GroupTable.separateGroups(flows);
         File out = new File(o.get("out"));
         out.mkdirs();
         try (PrintWriter config = new PrintWriter(new File(out, "config.txt"), "UTF-8")) {
@@ -72,6 +75,11 @@ public final class Experiment {
                 int seed = Integer.parseInt(seedText);
                 List<List<Flow>> split = Splitter.holdOut(flows,
                         Double.parseDouble(o.get("test-share")), unit, seed);
+                java.util.Set<String> held = new java.util.TreeSet<>();
+                for (Flow f : split.get(1)) held.add(f.capture);
+                if (unit == Splitter.Unit.CAPTURE)
+                    java.nio.file.Files.write(new File(out, "test_captures-seed" + seed + ".txt")
+                            .toPath(), held, java.nio.charset.StandardCharsets.UTF_8);
                 for (String sc : o.get("scenarios").split(","))
                     run(Scenario.valueOf(sc), seed, o, folds, unit, factory, split, r, pc, out);
             }
@@ -118,8 +126,8 @@ public final class Experiment {
             pc.flush();
             System.out.printf(Locale.ROOT, "seed %d scenario %s %-10s test acc %.4f macro-F1 %.4f%n",
                     seed, sc, names[i], te.flowAccuracy, te.macroF1);
-            if (o.get("save-model").equals(names[i] + ":" + sc))
-                model.save(new File(out, "model-" + sc + "-seed" + seed + ".bin"));
+            if (java.util.Arrays.asList(o.get("save-model").split(",")).contains(names[i] + ":" + sc))
+                model.save(new File(out, "model-" + names[i] + "-" + sc + "-seed" + seed + ".bin"));
         }
     }
 }

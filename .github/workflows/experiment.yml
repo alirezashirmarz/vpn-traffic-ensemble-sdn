@@ -12,7 +12,7 @@ on:
         default: "[1]"
       split:
         type: choice
-        options: [flow, capture]
+        options: [flow, capture, group]
         default: flow
       folds:
         default: "3"

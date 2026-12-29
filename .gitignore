@@ -8,3 +8,5 @@ decisions.csv
 junit/
 groups.csv*
 features/
+run-*/
+run-*.tar.gz
