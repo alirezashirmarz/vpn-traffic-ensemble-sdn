@@ -1,0 +1,95 @@
+# VPN and application traffic classification in an SDN controller
+
+Weka and Floodlight code for the study *Accuracy–Delay Analysis of Ensemble Learning for VPN and
+Application Traffic Classification in SDN Controllers*.
+
+> **This is a reimplementation written in December 2026 from the paper's text.** It is not the code
+> that produced the numbers in earlier drafts, and it has not yet been run on ISCXVPN2016. Any
+> number reported from this repository must come from running it.
+
+## What it does
+
+1. `ExtractFeatures` reads pcap/pcapng files, builds bidirectional flows and computes 43 header and
+   timing features for every ten consecutive packets.
+2. `Experiment` trains and tests SVM, RF, NB, LR, DT, RF+SVM+LR, RF+SVM+DT and RF+SVM+NB in
+   scenario A (tunnel status, then application) and scenario B (14 classes directly).
+3. `EnsembleClassifierModule` runs a trained model inside Floodlight 1.2. It decides once per flow,
+   from the first ten packets, and logs where the time goes.
+
+## Build
+
+Needs JDK 9+ to build (the output runs on Java 8), Weka 3.9.6 and, for the controller, Floodlight.
+
+```bash
+mkdir lib   # weka.jar, mtj.jar, core.jar, arpack_combined.jar (all ship with Weka 3.9.6)
+git clone --depth 1 --branch v1.2 https://github.com/floodlight/floodlight ../floodlight
+LIB=lib FLOODLIGHT=../floodlight ./build.sh
+LIB=lib FLOODLIGHT=../floodlight JUNIT=junit-4.13.2.jar:hamcrest-core-1.3.jar ./test.sh
+```
+
+`pom.xml` covers the offline part for IDEs. It has not been tested with Maven.
+
+## Offline experiment
+
+```bash
+python3 scripts/make_manifest.py /data/ISCXVPN2016 manifest.csv   # then review manifest.csv
+CP="build/vpn-ensemble.jar:$(printf '%s:' lib/*.jar)"
+java -Xmx12g -cp "$CP" org.vpnensemble.core.ExtractFeatures manifest.csv features
+java -Xmx12g -cp "$CP" org.vpnensemble.ml.Experiment --groups features/groups.csv \
+     --out results --split flow --save-model RF+SVM+DT:B
+java -Xmx12g -cp "$CP" org.vpnensemble.ml.Experiment --groups features/groups.csv \
+     --out results-capture --split capture
+```
+
+Start with `--seeds 1 --folds 3 --max-groups 5` to see how long a full run will take.
+`results.csv` has one row per seed, scenario and model; `per_class.csv` has per-class scores.
+
+* `--split flow` keeps each flow on one side of the split. `--split capture` keeps whole files on
+  one side, which is stricter: flows of one capture share a host, a session and a network path.
+* PCA, scaling and class weights are fitted inside the classifier, on its own training data only,
+  in every cross-validation fold.
+* Scenario A is scored on the final joint label after following the *predicted* branch.
+* `selected` marks the best model by cross-validation. Test scores do not influence it.
+* `test_first_group_accuracy` uses only the first ten packets of each flow, as the controller does.
+
+## Controller testbed
+
+```bash
+FL=../floodlight
+java -cp "build/vpn-ensemble-floodlight.jar:build/vpn-ensemble.jar:$FL/target/bin:$(printf '%s:' lib/*.jar $FL/lib/*.jar)" \
+     net.floodlightcontroller.core.Main -cf config/floodlight-ensemble.properties
+sudo python3 scripts/testbed.py capture.pcap       # add --userspace without the OVS kernel module
+python3 scripts/score_online.py decisions.csv features/flows.csv capture.pcap
+```
+
+The decision log separates the time to observe ten packets, queueing, inference, sending the rule
+and its activation (confirmed by an OpenFlow barrier). It also counts packets forwarded before the
+rule was active.
+
+## Differences from the paper's description
+
+| Topic | Paper | Here |
+|---|---|---|
+| Features | CICFlowMeter output, list not recorded | 43 documented features, same code offline and online |
+| Preprocessing in cross-validation | fitted once on all training data | fitted in each fold |
+| Scenario A score | product of stage scores | final joint label |
+| Ground truth in replay | label written into the port number | 5-tuple lookup; captures keep their ports |
+| Scenario A testbed | two switches with intermediate hosts | both stages in one controller decision |
+| Delay | source-to-sink packet timestamps | component timings at the controller |
+| Vote | not recorded | average of probabilities; `--vote majority` available |
+| Logistic regression | not recorded | at most 200 iterations; the Weka default may not stop |
+| Groups per flow | not recorded | at most 50, evenly spaced; `--max-groups 0` uses all |
+
+## Known limits
+
+* ISCXVPN2016 file names do not identify web browsing captures. `make_manifest.py` reports the gap
+  instead of guessing, so without manual labels the experiment has fewer than 14 classes.
+  Video-call files are left out for the same reason.
+* Labels apply to whole captures, so background traffic in a capture carries that capture's label.
+* Only IPv4 TCP and UDP are used. Flows shorter than ten packets are never classified; the
+  extractor prints how many there are.
+* Online timing features use packet arrival at the controller, so they include control-channel
+  jitter that the training features do not have.
+* Captured packets above 9000 bytes may not pass the testbed links.
+* `Synthetic` generates artificial traffic for tests. Scores on it have no scientific meaning.
+* Model files use Java serialization. Load only files you created.
