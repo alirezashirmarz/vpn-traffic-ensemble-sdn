@@ -34,7 +34,7 @@ public final class StripArchive {
                 File full = File.createTempFile("capture", ".tmp", out);
                 try {
                     Files.copy(zip, full.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    System.out.print(name + ", ");
+                    System.out.println(name);
                     SampleCaptures.sample(full, target, -1, 0, 1, 600, 0);
                 } finally {
                     full.delete();

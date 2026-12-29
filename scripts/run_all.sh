@@ -57,7 +57,7 @@ export -f one
 export WORK MEM CP FOLDS GROUPS_PER_FLOW
 status=0
 for split in $SPLITS; do for seed in $SEEDS; do echo "$split $seed"; done; done |
-  xargs -P "$JOBS" -L 1 bash -c 'one "$0" "$1"' || status=1
+  xargs -r -P "$JOBS" -L 1 bash -c 'one "$0" "$1"' || status=1
 
 for split in flow capture group; do
   mkdir -p "$WORK/results-$split"
