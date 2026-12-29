@@ -54,8 +54,24 @@ Start with `--seeds 1 --folds 3 --max-groups 5` to see how long a full run will 
 
 ### On GitHub Actions
 
-The captures (about 28 GB) stay outside GitHub. Extract the features once where the captures are,
-then attach the result to a release:
+The captures (about 28 GB) are too large for GitHub. There are two ways to run there.
+
+**A sample.** `SampleCaptures` picks random flows from every capture and drops all payload. Lengths
+are read from headers, so a kept packet gives the same features as in the original file:
+
+```bash
+java -Xmx12g -cp build/vpn-ensemble.jar org.vpnensemble.core.SampleCaptures \
+     manifest.csv sample 30 500      # 30 flows per capture, first 500 packets of each
+zip -j captures.zip sample/*
+gh release create sample-v1 captures.zip --title "ISCXVPN2016 header-only sample" \
+   --notes "Derived from ISCXVPN2016 (Draper-Gil et al., ICISSP 2016, doi:10.5220/0005740704070414)"
+```
+
+A sample shows that the pipeline works and lets others repeat it. It changes the class balance and
+flow lengths, so its scores do not stand for the full dataset. The headers keep the dataset's IP
+addresses.
+
+**All features.** Extract them where the captures are and attach the result:
 
 ```bash
 gzip -k features/groups.csv

@@ -1,11 +1,11 @@
 name: Experiment
-# Runs the offline evaluation on features attached to a release of this repository as
-# groups.csv.gz. Raw captures are not needed here.
+# Runs the offline evaluation on data attached to a release of this repository: either groups.csv.gz
+# (features) or captures.zip (output of SampleCaptures, with its manifest.csv at the top level).
 on:
   workflow_dispatch:
     inputs:
       release:
-        description: Release tag that holds groups.csv.gz
+        description: Release tag that holds groups.csv.gz or captures.zip
         default: features-v1
       seeds:
         description: JSON list; one job per seed
@@ -49,11 +49,19 @@ jobs:
         run: |
           scripts/fetch_libs.sh
           LIB=lib ./build.sh
-      - name: Download features
+      - name: Get features
         run: |
-          gh release download "$RELEASE" --pattern groups.csv.gz
-          sha256sum groups.csv.gz
-          gunzip groups.csv.gz
+          mkdir data
+          gh release download "$RELEASE" --dir data --pattern groups.csv.gz --pattern captures.zip
+          sha256sum data/*
+          if [ -f data/groups.csv.gz ]; then
+            gunzip -c data/groups.csv.gz > groups.csv
+          else
+            unzip -q data/captures.zip -d captures
+            java -Xmx13g -cp build/vpn-ensemble.jar org.vpnensemble.core.ExtractFeatures \
+              captures/manifest.csv features
+            mv features/groups.csv groups.csv
+          fi
       - name: Run
         run: |
           java -Xmx13g -cp "build/vpn-ensemble.jar:$(printf '%s:' lib/*.jar)" \

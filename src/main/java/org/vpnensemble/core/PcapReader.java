@@ -23,6 +23,9 @@ public final class PcapReader implements Closeable {
     private int link;                                        // classic only
     private final List<double[]> interfaces = new ArrayList<>(); // {linktype, tick}
     public long framesRead, framesSkipped;
+    /** Raw bytes behind the last returned packet, and where its IPv4 header starts. */
+    public byte[] frame;
+    public int ipOffset;
     /** True if the file ended in the middle of a record. */
     public boolean truncated;
 
@@ -142,6 +145,8 @@ public final class PcapReader implements Closeable {
         }
         PacketRecord p = ip < 0 ? null : PacketRecord.parseIpv4(b, ip, end, time);
         if (p == null) framesSkipped++;
+        frame = b;
+        ipOffset = ip;
         return p;
     }
 

@@ -78,6 +78,25 @@ public class PipelineTest {
         }
     }
 
+    @Test public void headerOnlySamplesKeepTheFeatures() throws Exception {
+        File m = Synthetic.write(tmp.newFolder("full"), 1, 8);
+        File sample = tmp.newFolder("sample"), a = tmp.newFolder("a"), b = tmp.newFolder("b");
+        SampleCaptures.main(new String[] {m.getPath(), sample.getPath(), "3", "0", "1"});
+        ExtractFeatures.main(new String[] {m.getPath(), a.getPath()});
+        ExtractFeatures.main(new String[] {new File(sample, "manifest.csv").getPath(), b.getPath()});
+        Set<String> full = new HashSet<>();
+        for (Flow f : GroupTable.load(new File(a, "groups.csv"), 0)) full.add(describe(f));
+        List<Flow> kept = GroupTable.load(new File(b, "groups.csv"), 0);
+        assertEquals(14 * 3, kept.size());
+        for (Flow f : kept) assertTrue(f.id, full.contains(describe(f)));
+    }
+
+    private static String describe(Flow f) {
+        StringBuilder s = new StringBuilder().append(f.joint());
+        for (double[] g : f.groups) s.append(Arrays.toString(g));
+        return s.toString();
+    }
+
     @Test public void splitsNeverShareAUnit() {
         for (Splitter.Unit u : Splitter.Unit.values()) {
             List<List<Flow>> s = Splitter.holdOut(flows, 0.2, u, 7);
