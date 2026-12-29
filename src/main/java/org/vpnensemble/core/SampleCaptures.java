@@ -23,7 +23,8 @@ import java.util.Set;
  * <pre>SampleCaptures manifest.csv outDir flowsPerCapture [maxPacketsPerFlow=0] [seed=1]
  *   [idleTimeoutSeconds=600] [seconds=0]</pre>
  *
- * Picks flows at random among those with at least ten packets (0 = keep all of them), and keeps
+ * Picks flows at random among those with at least ten packets (0 = keep all of them, -1 = keep
+ * short flows too), and keeps
  * only their IPv4 and transport headers and capture times. Lengths are read from headers, so
  * {@link ExtractFeatures} gives the same values for a kept packet as on the original file.
  * With {@code seconds} above zero, only that much time from the start of each capture is read.
@@ -85,7 +86,7 @@ public final class SampleCaptures {
         }
     }
 
-    private static boolean sample(File in, File out, int flows, int maxPackets, long seed,
+    static boolean sample(File in, File out, int flows, int maxPackets, long seed,
                                   double idle, double seconds) throws Exception {
         List<Integer> sizes = new ArrayList<>();
         try (PcapReader r = new PcapReader(in)) {
@@ -101,7 +102,7 @@ public final class SampleCaptures {
         }
         List<Integer> usable = new ArrayList<>();
         for (int i = 0; i < sizes.size(); i++)
-            if (sizes.get(i) >= GroupFeatures.GROUP_SIZE) usable.add(i);
+            if (flows < 0 || sizes.get(i) >= GroupFeatures.GROUP_SIZE) usable.add(i);
         int total = usable.size();
         if (total == 0) {
             System.out.println(in.getName() + ": no flow with ten packets, left out");

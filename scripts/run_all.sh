@@ -7,9 +7,9 @@
 # full:  five seeds, 10 folds, 50 groups per flow.
 #
 # Safe to restart: finished parts are kept. Settings: MEM (Java heap, default 12g), JOBS (parallel
-# processes, default 1; each uses MEM), WORK (output folder, default run-quick or run-full).
+# processes, default 1; each uses MEM), ONLY_SEEDS, SPLITS (an empty list stops after the features), WORK (output folder, default run-quick or run-full).
 set -euo pipefail
-[ $# -ge 1 ] || { sed -n '2,12p' "$0"; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,13p' "$0"; exit 1; }
 DATA=$(cd "$1" && pwd)
 MODE=${2:-quick}
 cd "$(dirname "$0")/.."
@@ -21,6 +21,8 @@ case $MODE in
   full) SEEDS="1 2 3 4 5" FOLDS=10 GROUPS_PER_FLOW=50 ;;
   *) echo "mode must be quick or full" >&2; exit 1 ;;
 esac
+SEEDS=${ONLY_SEEDS-$SEEDS}
+SPLITS=${SPLITS-flow capture group}
 mkdir -p "$WORK/logs"
 [ -f lib/weka.jar ] || scripts/fetch_libs.sh
 [ -f build/vpn-ensemble.jar ] || LIB=lib FLOODLIGHT= ./build.sh
@@ -38,6 +40,8 @@ if [ ! -f "$WORK/features/done" ]; then
   touch "$WORK/features/done"
 fi
 
+[ -n "$SPLITS" ] || exit 0
+
 one() { # split seed
   local out="$WORK/parts/$1-seed$2"
   [ -f "$out/done" ] && return 0
@@ -52,7 +56,7 @@ one() { # split seed
 export -f one
 export WORK MEM CP FOLDS GROUPS_PER_FLOW
 status=0
-for split in flow capture group; do for seed in $SEEDS; do echo "$split $seed"; done; done |
+for split in $SPLITS; do for seed in $SEEDS; do echo "$split $seed"; done; done |
   xargs -P "$JOBS" -L 1 bash -c 'one "$0" "$1"' || status=1
 
 for split in flow capture group; do

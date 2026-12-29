@@ -1,0 +1,129 @@
+name: Study
+# Downloads a dataset, keeps packet headers only, and runs the offline experiments on GitHub.
+# Source: one or more zip links separated by spaces, or drive:FILE_ID for a zip on Google Drive that
+# is shared with "anyone with the link".
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        type: choice
+        options: [vnat, iscx]
+        default: vnat
+      source:
+        description: Zip links or drive:FILE_ID
+        default: https://archive.ll.mit.edu/datasets/vnat/VNAT_release_1.zip
+      mode:
+        type: choice
+        options: [quick, full]
+        default: quick
+permissions:
+  contents: read
+env:
+  RUN: run-${{ inputs.dataset }}-${{ inputs.mode }}
+  MODE: ${{ inputs.mode }}
+  MEM: 13g
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      seeds: ${{ steps.plan.outputs.seeds }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17}
+      - run: scripts/fetch_libs.sh && LIB=lib ./build.sh
+      - name: Download and strip
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: |
+          set -o pipefail
+          df -h .
+          for s in $SOURCE; do
+            case "$s" in
+              drive:*) pip install -q gdown; gdown -q "${s#drive:}" -O - ;;
+              https://*|http://*) curl -fsSL --retry 5 --retry-all-errors --retry-delay 30 "$s" ;;
+              *) echo "bad source: $s" >&2; exit 1 ;;
+            esac | java -Xmx10g -cp build/vpn-ensemble.jar org.vpnensemble.core.StripArchive captures
+          done
+          du -sh captures; ls captures | wc -l; df -h .
+      - name: Features
+        run: WORK=$RUN SPLITS= scripts/run_all.sh captures "$MODE"
+      - id: plan
+        run: |
+          if [ "$MODE" = quick ]; then echo 'seeds=[1]'; else echo 'seeds=[1,2,3,4,5]'; fi >> "$GITHUB_OUTPUT"
+          { echo '```'; cat "$RUN/logs/manifest.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - run: tar cf - captures "$RUN" | zstd -q -T0 -o data.tar.zst && ls -la data.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: {name: data, path: data.tar.zst, retention-days: 5, compression-level: 0}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: features-${{ inputs.dataset }}
+          path: |
+            run-*/features/flows.csv
+            run-*/manifest.csv
+            run-*/logs
+  evaluate:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        split: [flow, capture, group]
+        seed: ${{ fromJSON(needs.prepare.outputs.seeds) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17}
+      - uses: actions/download-artifact@v5
+        with: {name: data}
+      - run: |
+          scripts/fetch_libs.sh && LIB=lib ./build.sh
+          zstd -dc data.tar.zst | tar xf - && rm data.tar.zst
+          WORK=$RUN SPLITS=${{ matrix.split }} ONLY_SEEDS=${{ matrix.seed }} scripts/run_all.sh captures "$MODE"
+      - if: always()
+        run: tail -n 40 "$RUN"/logs/${{ matrix.split }}-seed${{ matrix.seed }}.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: part-${{ matrix.split }}-${{ matrix.seed }}
+          path: |
+            run-*/parts
+            run-*/logs/${{ matrix.split }}-seed*.txt
+          retention-days: 30
+  report:
+    needs: [prepare, evaluate]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17}
+      - uses: actions/download-artifact@v5
+        with: {name: data}
+      - run: |
+          scripts/fetch_libs.sh && LIB=lib ./build.sh
+          zstd -dc data.tar.zst | tar xf - && rm data.tar.zst
+      - uses: actions/download-artifact@v5
+        with: {pattern: part-*, merge-multiple: true}
+      - name: Tables
+        run: |
+          # Only finished parts are merged.
+          for d in "$RUN"/parts/*/; do [ -f "${d}done" ] || rm -rf "$d"; done
+          WORK=$RUN ONLY_SEEDS= scripts/run_all.sh captures "$MODE"
+          cat "$RUN/tables.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Additional experiments
+        run: |
+          scripts/run_extra.sh "$RUN"
+          cat "$RUN/extra/extra.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ inputs.dataset }}-${{ inputs.mode }}
+          path: |
+            run-*.tar.gz
+            run-*/tables.md
+            run-*/extra/*.md
+            run-*/extra/*.log

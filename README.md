@@ -62,6 +62,13 @@ without a clear label.
 * `selected` marks the best model by cross-validation. Test scores do not influence it.
 * `test_first_group_accuracy` uses only the first ten packets of each flow, as the controller does.
 
+### On GitHub Actions without a local copy
+
+*Actions > Study > Run workflow* downloads a dataset, drops all payload while downloading, and runs
+`run_all.sh` and `run_extra.sh`. The default source is VNAT. For ISCXVPN2016, give the download links
+of the zip files, or put a zip on Google Drive, share it by link and enter `drive:FILE_ID`. The delay
+measurements should still run on your own machine, because GitHub runners are shared.
+
 ### On GitHub Actions
 
 The captures (about 28 GB) are too large for GitHub. There are two ways to run there.
