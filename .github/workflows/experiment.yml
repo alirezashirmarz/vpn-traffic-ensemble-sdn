@@ -45,10 +45,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: maven
       - name: Build
         run: |
-          mvn -B -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=lib
+          scripts/fetch_libs.sh
           LIB=lib ./build.sh
       - name: Download features
         run: |

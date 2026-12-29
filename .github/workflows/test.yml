@@ -14,11 +14,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: maven
       - name: Fetch dependencies
         run: |
-          mvn -B -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=lib
-          mvn -B -q dependency:copy-dependencies -DoutputDirectory=junit -DincludeArtifactIds=junit,hamcrest-core
+          scripts/fetch_libs.sh
           git clone -q --depth 1 --branch v1.2 https://github.com/floodlight/floodlight ../floodlight
       - name: Build and test
         env:

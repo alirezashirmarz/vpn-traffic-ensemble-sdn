@@ -18,16 +18,16 @@ Application Traffic Classification in SDN Controllers*.
 
 ## Build
 
-Needs JDK 9+ to build (the output runs on Java 8), Weka 3.9.6 and, for the controller, Floodlight.
+Needs JDK 9+ to build (the output runs on Java 8) and, for the controller, Floodlight 1.2.
 
 ```bash
-mkdir lib   # weka.jar, mtj.jar, core.jar, arpack_combined.jar (all ship with Weka 3.9.6)
+scripts/fetch_libs.sh   # needs pip and curl; checks SHA-256
 git clone --depth 1 --branch v1.2 https://github.com/floodlight/floodlight ../floodlight
 LIB=lib FLOODLIGHT=../floodlight ./build.sh
-LIB=lib FLOODLIGHT=../floodlight JUNIT=junit-4.13.2.jar:hamcrest-core-1.3.jar ./test.sh
+LIB=lib FLOODLIGHT=../floodlight JUNIT=junit/junit.jar:junit/hamcrest-core.jar ./test.sh
 ```
 
-`pom.xml` fetches the offline dependencies; GitHub Actions uses it to build and test every push.
+GitHub Actions runs the same commands on every push.
 
 ## Offline experiment
 
