@@ -27,7 +27,7 @@ LIB=lib FLOODLIGHT=../floodlight ./build.sh
 LIB=lib FLOODLIGHT=../floodlight JUNIT=junit-4.13.2.jar:hamcrest-core-1.3.jar ./test.sh
 ```
 
-`pom.xml` covers the offline part for IDEs. It has not been tested with Maven.
+`pom.xml` fetches the offline dependencies; GitHub Actions uses it to build and test every push.
 
 ## Offline experiment
 
@@ -51,6 +51,20 @@ Start with `--seeds 1 --folds 3 --max-groups 5` to see how long a full run will 
 * Scenario A is scored on the final joint label after following the *predicted* branch.
 * `selected` marks the best model by cross-validation. Test scores do not influence it.
 * `test_first_group_accuracy` uses only the first ten packets of each flow, as the controller does.
+
+### On GitHub Actions
+
+The captures (about 28 GB) stay outside GitHub. Extract the features once where the captures are,
+then attach the result to a release:
+
+```bash
+gzip -k features/groups.csv
+gh release create features-v1 features/groups.csv.gz --title "ISCXVPN2016 features" \
+   --notes "Derived from ISCXVPN2016 (Draper-Gil et al., ICISSP 2016, doi:10.5220/0005740704070414)"
+```
+
+Then start *Actions > Experiment > Run workflow*. Each seed is a separate job, limited to six hours.
+`groups.csv` has no IP addresses or ports; `flows.csv` does, and is not needed there.
 
 ## Controller testbed
 

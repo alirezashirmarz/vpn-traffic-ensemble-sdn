@@ -1,0 +1,73 @@
+name: Experiment
+# Runs the offline evaluation on features attached to a release of this repository as
+# groups.csv.gz. Raw captures are not needed here.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag that holds groups.csv.gz
+        default: features-v1
+      seeds:
+        description: JSON list; one job per seed
+        default: "[1]"
+      split:
+        type: choice
+        options: [flow, capture]
+        default: flow
+      folds:
+        default: "3"
+      max_groups:
+        description: Groups kept per flow (0 = all)
+        default: "5"
+      models:
+        default: SVM,RF,NB,LR,DT,RF+SVM+LR,RF+SVM+DT,RF+SVM+NB
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ${{ fromJSON(inputs.seeds) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+      SPLIT: ${{ inputs.split }}
+      FOLDS: ${{ inputs.folds }}
+      MAX_GROUPS: ${{ inputs.max_groups }}
+      MODELS: ${{ inputs.models }}
+      SEED: ${{ matrix.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Build
+        run: |
+          mvn -B -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=lib
+          LIB=lib ./build.sh
+      - name: Download features
+        run: |
+          gh release download "$RELEASE" --pattern groups.csv.gz
+          sha256sum groups.csv.gz
+          gunzip groups.csv.gz
+      - name: Run
+        run: |
+          java -Xmx13g -cp "build/vpn-ensemble.jar:$(printf '%s:' lib/*.jar)" \
+            org.vpnensemble.ml.Experiment --groups groups.csv --out results --seeds "$SEED" \
+            --split "$SPLIT" --folds "$FOLDS" --max-groups "$MAX_GROUPS" --models "$MODELS"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f results/results.csv ]; then
+            { echo '```'; cat results/results.csv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ inputs.split }}-seed${{ matrix.seed }}
+          path: results

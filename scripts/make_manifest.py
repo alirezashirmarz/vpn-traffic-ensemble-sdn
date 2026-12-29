@@ -7,6 +7,7 @@ A file is VPN if its name starts with "vpn_". Files whose application cannot be 
 are listed and left out, never guessed. Review the result before using it.
 """
 import csv
+import os
 import pathlib
 import re
 import sys
@@ -37,7 +38,7 @@ def main():
                 skipped.append(p.name)
                 continue
             vpn = "vpn" if name.startswith("vpn_") else "nonvpn"
-            w.writerow([p, vpn, app])
+            w.writerow([os.path.relpath(p, out.resolve().parent), vpn, app])
             counts[vpn, app] = counts.get((vpn, app), 0) + 1
     for (vpn, app), n in sorted(counts.items()):
         print(f"{vpn:7} {app:13} {n} captures")

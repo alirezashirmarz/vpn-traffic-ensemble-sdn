@@ -5,3 +5,6 @@ results/
 *.pcap
 *.pcapng
 decisions.csv
+junit/
+groups.csv*
+features/
